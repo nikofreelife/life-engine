@@ -34,7 +34,7 @@ export function ScreenTimeBoard() {
     setScreenSelection,
     patchScreenLimits,
     openScreenUnlock,
-    setScreenNativeLocked,
+    reconcileScreenShield,
   } = useEngine();
   const st = state.screenTime;
   const [auth, setAuth] = useState<AuthStatus>(isNativeAvailable ? 'notDetermined' : 'unavailable');
@@ -71,15 +71,17 @@ export function ScreenTimeBoard() {
 
   useEffect(() => {
     const sync = async () => {
-      if (await consumePendingUnlock()) openScreenUnlock();
-      if (await isShielded()) setScreenNativeLocked(true);
+      const shielded = await isShielded();
+      if (shielded && (await consumePendingUnlock())) openScreenUnlock();
+      else if (!shielded) await consumePendingUnlock();
+      reconcileScreenShield(shielded);
     };
     void sync();
     const sub = AppState.addEventListener('change', (status) => {
       if (status === 'active') void sync();
     });
     return () => sub.remove();
-  }, [openScreenUnlock, setScreenNativeLocked]);
+  }, [openScreenUnlock, reconcileScreenShield]);
 
   useEffect(() => {
     void pushPolicy();
@@ -262,7 +264,15 @@ export function ScreenTimeBoard() {
           })}
         </View>
         {st.nativeLocked && !bypassed ? (
-          <PressScale haptic="rigid" onPress={openScreenUnlock} style={styles.danger}>
+          <PressScale
+            haptic="rigid"
+            onPress={() => {
+              void isShielded().then((shielded) => {
+                if (shielded) openScreenUnlock();
+                else reconcileScreenShield(false);
+              });
+            }}
+            style={styles.danger}>
             <Text style={styles.dangerText}>Ввести фразу</Text>
           </PressScale>
         ) : null}

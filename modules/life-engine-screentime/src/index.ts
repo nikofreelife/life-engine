@@ -67,7 +67,11 @@ export async function clearPolicy(): Promise<void> {
 
 export async function unlockUntilMidnight(): Promise<string> {
   if (!native.isNativeAvailable()) return '';
-  return native.unlockUntilMidnight();
+  try {
+    return await native.unlockUntilMidnight();
+  } catch {
+    return '';
+  }
 }
 
 export async function consumePendingUnlock(): Promise<boolean> {

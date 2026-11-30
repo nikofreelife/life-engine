@@ -117,8 +117,12 @@ enum ScreenTimeStore {
     ) ?? now.addingTimeInterval(3600)
   }
 
-  static func unlockUntilMidnight() -> Date {
+  static func unlockUntilMidnight() -> Date? {
+    // Phrase unlock may only mint a bypass while a shield is actually active.
+    // Stale JS unlock UI (day rollover / cleared policy) must not suppress today's caps.
+    guard defaults.bool(forKey: shieldedKey) else { return nil }
     let until = endOfToday().addingTimeInterval(-1)
+    guard until > Date() else { return nil }
     defaults.set(until.timeIntervalSince1970, forKey: bypassKey)
     defaults.set(false, forKey: pendingUnlockKey)
     clearShield()

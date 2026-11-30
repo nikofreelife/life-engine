@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -17,11 +17,12 @@ import { useEngine } from '../src/store';
 import { colors } from '../src/theme';
 
 export function ScreenTimeLock() {
-  const { state, submitScreenPhrase, setScreenBypassUntil } = useEngine();
+  const { state, submitScreenPhrase, setScreenBypassUntil, reconcileScreenShield } = useEngine();
   const insets = useSafeAreaInsets();
   const unlock = state.screenTime.unlock;
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
+  const nativeUnlock = useRef(false);
 
   useEffect(() => {
     setDraft('');
@@ -49,10 +50,23 @@ export function ScreenTimeLock() {
       return;
     }
     if (result === 'unlocked') {
-      void hapticSuccess();
+      if (nativeUnlock.current) return;
+      nativeUnlock.current = true;
       setDraft('');
-      const until = await unlockUntilMidnight();
-      if (until) setScreenBypassUntil(until);
+      try {
+        const until = await unlockUntilMidnight();
+        if (until) {
+          void hapticSuccess();
+          setScreenBypassUntil(until);
+          return;
+        }
+      } catch {
+        /* native throw after a refused mint — treat as no shield */
+      }
+      // Native refused (no active shield) — drop stale unlock UI without minting bypass.
+      void hapticWarning();
+      reconcileScreenShield(false);
+      nativeUnlock.current = false;
     }
   };
 

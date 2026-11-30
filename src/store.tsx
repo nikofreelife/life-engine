@@ -57,6 +57,7 @@ import {
   clampMinutes,
   clampRepeats,
   hydrateScreenTime,
+  isBypassed,
   makeBypassEvent,
   normalizeDays,
   normalizePhrase,
@@ -118,6 +119,7 @@ type EngineContextValue = {
   submitScreenPhrase: (typed: string) => 'ok' | 'mismatch' | 'unlocked' | 'idle';
   setScreenNativeLocked: (locked: boolean) => void;
   setScreenBypassUntil: (iso: string | null) => void;
+  reconcileScreenShield: (shielded: boolean) => void;
 };
 
 const EngineContext = createContext<EngineContextValue | null>(null);
@@ -727,6 +729,10 @@ export function EngineProvider({ children }: { children: ReactNode }) {
         mutate((prev) => {
           const unlock = prev.screenTime.unlock;
           if (!unlock) return prev;
+          if (unlock.completed >= prev.screenTime.repeats) {
+            result = 'unlocked';
+            return prev;
+          }
           if (!phraseMatches(typed, prev.screenTime.phrase)) {
             result = 'mismatch';
             return prev;
@@ -739,17 +745,13 @@ export function EngineProvider({ children }: { children: ReactNode }) {
               screenTime: { ...prev.screenTime, unlock: { ...unlock, completed } },
             };
           }
+          // Do not mint bypassUntil here — native unlockUntilMidnight must succeed first.
           result = 'unlocked';
-          const until = new Date();
-          until.setHours(23, 59, 59, 999);
           return {
             ...prev,
             screenTime: {
               ...prev.screenTime,
-              unlock: null,
-              nativeLocked: false,
-              bypassUntil: until.toISOString(),
-              bypassLog: [makeBypassEvent(prev.screenTime.repeats), ...prev.screenTime.bypassLog].slice(0, 80),
+              unlock: { ...unlock, completed },
             },
           };
         });
@@ -761,8 +763,36 @@ export function EngineProvider({ children }: { children: ReactNode }) {
       setScreenBypassUntil: (iso) => {
         mutate((prev) => ({
           ...prev,
-          screenTime: { ...prev.screenTime, bypassUntil: iso, nativeLocked: iso ? false : prev.screenTime.nativeLocked },
+          screenTime: {
+            ...prev.screenTime,
+            bypassUntil: iso,
+            unlock: iso ? null : prev.screenTime.unlock,
+            nativeLocked: iso ? false : prev.screenTime.nativeLocked,
+            bypassLog: iso
+              ? [makeBypassEvent(prev.screenTime.repeats), ...prev.screenTime.bypassLog].slice(0, 80)
+              : prev.screenTime.bypassLog,
+          },
         }));
+      },
+      reconcileScreenShield: (shielded) => {
+        mutate((prev) => {
+          if (shielded) {
+            if (prev.screenTime.nativeLocked) return prev;
+            return { ...prev, screenTime: { ...prev.screenTime, nativeLocked: true } };
+          }
+          if (isBypassed(prev.screenTime.bypassUntil)) {
+            if (!prev.screenTime.nativeLocked && !prev.screenTime.unlock) return prev;
+            return {
+              ...prev,
+              screenTime: { ...prev.screenTime, nativeLocked: false, unlock: null },
+            };
+          }
+          if (!prev.screenTime.nativeLocked && !prev.screenTime.unlock) return prev;
+          return {
+            ...prev,
+            screenTime: { ...prev.screenTime, nativeLocked: false, unlock: null },
+          };
+        });
       },
       progress: {
         done: progressDone,

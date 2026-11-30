@@ -56,10 +56,11 @@ public class ScreenTimeModule: Module {
       ScreenTimeStore.weeklyHit = false
       ScreenTimeStore.defaults.removeObject(forKey: ScreenTimeStore.selectionKey)
       ScreenTimeStore.defaults.removeObject(forKey: ScreenTimeStore.bypassKey)
+      ScreenTimeStore.defaults.removeObject(forKey: ScreenTimeStore.pendingUnlockKey)
     }
 
     AsyncFunction("unlockUntilMidnight") { () -> String in
-      let until = ScreenTimeStore.unlockUntilMidnight()
+      guard let until = ScreenTimeStore.unlockUntilMidnight() else { return "" }
       try ScreenTimeBridge.shared.scheduleBypassRelock(until: until)
       return Self.iso(until)
     }

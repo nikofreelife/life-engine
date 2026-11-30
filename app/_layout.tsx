@@ -62,19 +62,29 @@ function StreakHost() {
 }
 
 function ScreenTimeHost() {
-  const { openScreenUnlock, setScreenNativeLocked } = useEngine();
+  const { openScreenUnlock, setScreenNativeLocked, reconcileScreenShield } = useEngine();
   useEffect(() => {
-    const open = (url?: string | null) => {
-      if (url?.includes('screentime-unlock')) openScreenUnlock();
+    const openFromLink = async (url?: string | null) => {
+      if (!url?.includes('screentime-unlock')) return;
+      // Deep link must not open the phrase gate unless a shield is actually up.
+      if (await isShielded()) openScreenUnlock();
     };
-    void Linking.getInitialURL().then(open);
-    const sub = Linking.addEventListener('url', ({ url }) => open(url));
+    void Linking.getInitialURL().then(openFromLink);
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      void openFromLink(url);
+    });
     const sync = async () => {
-      if (await consumePendingUnlock()) openScreenUnlock();
-      if (await isShielded()) setScreenNativeLocked(true);
+      const shielded = await isShielded();
+      if (shielded && (await consumePendingUnlock())) openScreenUnlock();
+      else if (!shielded) await consumePendingUnlock();
+      reconcileScreenShield(shielded);
     };
     void sync();
-    const pending = addScreenTimeListener('onPendingUnlock', () => openScreenUnlock());
+    const pending = addScreenTimeListener('onPendingUnlock', () => {
+      void isShielded().then((shielded) => {
+        if (shielded) openScreenUnlock();
+      });
+    });
     const threshold = addScreenTimeListener('onThresholdReached', () => {
       setScreenNativeLocked(true);
       openScreenUnlock();
@@ -84,7 +94,7 @@ function ScreenTimeHost() {
       pending.remove();
       threshold.remove();
     };
-  }, [openScreenUnlock, setScreenNativeLocked]);
+  }, [openScreenUnlock, setScreenNativeLocked, reconcileScreenShield]);
   return null;
 }
 
