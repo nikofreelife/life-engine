@@ -713,14 +713,17 @@ export function EngineProvider({ children }: { children: ReactNode }) {
         });
       },
       openScreenUnlock: () => {
-        mutate((prev) => ({
-          ...prev,
-          screenTime: {
-            ...prev.screenTime,
-            unlock: prev.screenTime.unlock ?? { completed: 0, startedAt: new Date().toISOString() },
-            nativeLocked: true,
-          },
-        }));
+        mutate((prev) => {
+          if (prev.screenTime.unlock && prev.screenTime.nativeLocked) return prev;
+          return {
+            ...prev,
+            screenTime: {
+              ...prev.screenTime,
+              unlock: prev.screenTime.unlock ?? { completed: 0, startedAt: new Date().toISOString() },
+              nativeLocked: true,
+            },
+          };
+        });
       },
       submitScreenPhrase: (typed) => {
         let result: 'ok' | 'mismatch' | 'unlocked' | 'idle' = 'idle';
@@ -756,7 +759,10 @@ export function EngineProvider({ children }: { children: ReactNode }) {
         return result;
       },
       setScreenNativeLocked: (locked) => {
-        mutate((prev) => ({ ...prev, screenTime: { ...prev.screenTime, nativeLocked: locked } }));
+        mutate((prev) => {
+          if (prev.screenTime.nativeLocked === locked) return prev;
+          return { ...prev, screenTime: { ...prev.screenTime, nativeLocked: locked } };
+        });
       },
       setScreenBypassUntil: (iso) => {
         mutate((prev) => ({

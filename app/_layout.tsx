@@ -1,7 +1,7 @@
 import 'react-native-gesture-handler';
 import { DarkTheme, ThemeProvider, Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -62,29 +62,39 @@ function StreakHost() {
 }
 
 function ScreenTimeHost() {
-  const { openScreenUnlock, setScreenNativeLocked } = useEngine();
+  const { user } = useAuth();
+  const { ready, openScreenUnlock, setScreenNativeLocked } = useEngine();
+  const openRef = useRef(openScreenUnlock);
+  const lockedRef = useRef(setScreenNativeLocked);
+  openRef.current = openScreenUnlock;
+  lockedRef.current = setScreenNativeLocked;
+
   useEffect(() => {
+    // Native pendingUnlock lives in the app group. Consuming it before Engine
+    // hydrate finishes applies the phrase gate to emptyState, then hydrate
+    // replaces state and the one-shot flag is already gone.
+    if (!ready || !user) return;
     const open = (url?: string | null) => {
-      if (url?.includes('screentime-unlock')) openScreenUnlock();
+      if (url?.includes('screentime-unlock')) openRef.current();
     };
     void Linking.getInitialURL().then(open);
     const sub = Linking.addEventListener('url', ({ url }) => open(url));
     const sync = async () => {
-      if (await consumePendingUnlock()) openScreenUnlock();
-      if (await isShielded()) setScreenNativeLocked(true);
+      if (await consumePendingUnlock()) openRef.current();
+      if (await isShielded()) lockedRef.current(true);
     };
     void sync();
-    const pending = addScreenTimeListener('onPendingUnlock', () => openScreenUnlock());
+    const pending = addScreenTimeListener('onPendingUnlock', () => openRef.current());
     const threshold = addScreenTimeListener('onThresholdReached', () => {
-      setScreenNativeLocked(true);
-      openScreenUnlock();
+      lockedRef.current(true);
+      openRef.current();
     });
     return () => {
       sub.remove();
       pending.remove();
       threshold.remove();
     };
-  }, [openScreenUnlock, setScreenNativeLocked]);
+  }, [ready, user?.id]);
   return null;
 }
 

@@ -33,6 +33,7 @@ export function ScreenTimeBoard() {
     setScreenRepeats,
     setScreenSelection,
     patchScreenLimits,
+    ready,
     openScreenUnlock,
     setScreenNativeLocked,
   } = useEngine();
@@ -70,6 +71,7 @@ export function ScreenTimeBoard() {
   }, [ios]);
 
   useEffect(() => {
+    if (!ready) return;
     const sync = async () => {
       if (await consumePendingUnlock()) openScreenUnlock();
       if (await isShielded()) setScreenNativeLocked(true);
@@ -79,7 +81,7 @@ export function ScreenTimeBoard() {
       if (status === 'active') void sync();
     });
     return () => sub.remove();
-  }, [openScreenUnlock, setScreenNativeLocked]);
+  }, [ready, openScreenUnlock, setScreenNativeLocked]);
 
   useEffect(() => {
     void pushPolicy();
